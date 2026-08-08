@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMI & Target Forecast Tracker</title>
+    <style>
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            /* Full screen gym background with a dark overlay for readability */
+            background-image: linear-gradient(rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.65)), url('https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1920&q=80');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            color: #333; 
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center; /* Centers the app vertically on large screens */
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container { 
+            width: 100%; 
+            max-width: 500px; 
+            /* Glassmorphism effect: slightly transparent white */
+            background: rgba(255, 255, 255, 0.92); 
+            backdrop-filter: blur(10px);
+            padding: 30px; 
+            border-radius: 16px; 
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3); 
+        }
+        h1, h2 { text-align: center; color: #2c3e50; margin-top: 0; margin-bottom: 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+        input { 
+            width: 100%; 
+            padding: 12px; 
+            border: 1px solid #ccc; 
+            border-radius: 8px; 
+            box-sizing: border-box; 
+            font-size: 16px;
+            background: rgba(255, 255, 255, 0.9);
+        }
+        button { 
+            width: 100%; 
+            padding: 14px; 
+            background: #27ae60; 
+            color: white; 
+            border: none; 
+            border-radius: 8px; 
+            font-size: 16px; 
+            font-weight: bold;
+            cursor: pointer; 
+            transition: background 0.2s, transform 0.1s;
+            margin-top: 10px;
+            box-shadow: 0 4px 6px rgba(39, 174, 96, 0.2);
+        }
+        button:hover { background: #219653; }
+        button:active { transform: translateY(2px); }
+        .result { 
+            margin-top: 20px; 
+            padding: 15px; 
+            background: #e8f8f5; 
+            border: 1px solid #a3e4d7;
+            border-radius: 8px; 
+            text-align: center; 
+            font-size: 1.2em; 
+            display: none; 
+        }
+        .tip-box {
+            margin-top: 15px;
+            padding: 15px;
+            background: #fff3cd;
+            border: 1px solid #ffe69c;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 0.95em;
+            display: none;
+            line-height: 1.5;
+            color: #664d03;
+        }
+        .forecast {
+            margin-top: 15px;
+            padding: 15px;
+            background: #e8f4fd;
+            border: 1px solid #aebfdf;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 1em;
+            display: none;
+            line-height: 1.5;
+        }
+        .history { margin-top: 35px; }
+        .history-item { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            padding: 12px 0; 
+            border-bottom: 1px solid #ddd; 
+            font-size: 14px;
+        }
+        .history-item:last-child { border-bottom: none; }
+        .weight-data { font-weight: bold; color: #2980b9; }
+        .delete-btn { 
+            color: #e74c3c; 
+            cursor: pointer; 
+            background: none; 
+            border: none; 
+            font-size: 14px; 
+            padding: 5px 10px;
+            font-weight: bold;
+        }
+        .delete-btn:hover { background: #fdf2f2; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>BMI Tracker</h1>
+        
+        <div class="form-group">
+            <label for="height">Height (cm)</label>
+            <input type="number" id="height" placeholder="e.g., 170" required>
+        </div>
+        <div class="form-group">
+            <label for="weight">Weight (kg)</label>
+            <input type="number" id="weight" placeholder="e.g., 65" step="0.1" required>
+        </div>
+        
+        <button onclick="calculateAndSave()">Calculate & Log</button>
+        
+        <div id="result" class="result"></div>
+        <div id="healthTip" class="tip-box"></div>
+        <div id="forecast" class="forecast"></div>
+
+        <div class="history">
+            <h2>Weight Log</h2>
+            <div id="historyList"></div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', loadHistory);
+
+        // Health tips mapping
+        const healthTips = {
+            'Underweight': "💡 <strong>Tip:</strong> Focus on nutrient-dense foods like nuts, avocados, healthy oils, and protein-rich smoothies to build healthy mass safely.",
+            'Normal weight': "⭐ <strong>Tip:</strong> Keep up the excellent work! Focus on maintaining your balanced diet and regular exercise routine to stay strong.",
+            'Overweight': "💡 <strong>Tip:</strong> Small, sustainable changes matter most. Try adding 30 minutes of brisk walking to your day and prioritizing lean proteins.",
+            'Obese': "💡 <strong>Tip:</strong> Focus on whole, unprocessed foods and consult a healthcare professional or dietitian to create a safe, sustainable, and personalized plan."
+        };
+
+        function getCategoryInfo(bmi) {
+            if (bmi < 18.5) return { category: 'Underweight', color: '#f39c12' };
+            if (bmi >= 18.5 && bmi <= 24.9) return { category: 'Normal weight', color: '#27ae60' };
+            if (bmi >= 25 && bmi <= 29.9) return { category: 'Overweight', color: '#d35400' };
+            return { category: 'Obese', color: '#c0392b' };
+        }
+
+        function calculateAndSave() {
+            const heightCm = document.getElementById('height').value;
+            const weightKg = document.getElementById('weight').value;
+
+            if (!heightCm || !weightKg) {
+                alert('Please enter both your height and weight.');
+                return;
+            }
+
+            // BMI Math
+            const heightM = heightCm / 100;
+            const bmi = (weightKg / (heightM * heightM)).toFixed(1);
+            
+            // Save to Local Storage
+            const date = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            const entry = { 
+                id: Date.now(), 
+                date, 
+                height: parseFloat(heightCm), 
+                weight: parseFloat(weightKg), 
+                bmi: parseFloat(bmi) 
+            };
+            
+            let history = JSON.parse(localStorage.getItem('bmiHistory')) || [];
+            history.unshift(entry);
+            localStorage.setItem('bmiHistory', JSON.stringify(history));
+
+            loadHistory();
+        }
+
+        function loadHistory() {
+            const historyList = document.getElementById('historyList');
+            const history = JSON.parse(localStorage.getItem('bmiHistory')) || [];
+            const resultDiv = document.getElementById('result');
+            const tipDiv = document.getElementById('healthTip');
+            const forecastDiv = document.getElementById('forecast');
+            
+            if (history.length === 0) {
+                historyList.innerHTML = '<p style="text-align:center; color:#888; font-size: 14px;">No logs yet. Add your first entry!</p>';
+                forecastDiv.style.display = 'none';
+                resultDiv.style.display = 'none';
+                tipDiv.style.display = 'none';
+                return;
+            }
+
+            // Render list
+            historyList.innerHTML = history.map(item => `
+                <div class="history-item">
+                    <div>
+                        <div style="font-size: 12px; color: #7f8c8d;">${item.date}</div>
+                        <div class="weight-data">${item.weight} kg</div>
+                    </div>
+                    <div>
+                        <span style="margin-right: 15px; font-size: 13px;">BMI: ${item.bmi}</span>
+                        <button class="delete-btn" onclick="deleteEntry(${item.id})" title="Delete entry">✖</button>
+                    </div>
+                </div>
+            `).join('');
+
+            // Update displays based on the newest entry
+            const newest = history[0];
+            const info = getCategoryInfo(newest.bmi);
+            
+            // Show Result
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = `<strong>Current BMI: ${newest.bmi}</strong> <br> <span style="color: ${info.color}; font-weight: bold; font-size: 1.1em;">${info.category}</span>`;
+            
+            // Show Tip
+            tipDiv.style.display = 'block';
+            tipDiv.innerHTML = healthTips[info.category];
+
+            updateForecast(history, forecastDiv);
+        }
+
+        function updateForecast(history, forecastDiv) {
+            if (history.length < 2) {
+                forecastDiv.style.display = 'block';
+                forecastDiv.innerHTML = '<p style="color:#7f8c8d; font-size:14px; margin:0;">Log your weight on different days to unlock your target date forecast!</p>';
+                return;
+            }
+
+            const newest = history[0];
+            const oldest = history[history.length - 1];
+
+            const timeDiffMs = newest.id - oldest.id;
+            const daysDiff = timeDiffMs / (1000 * 60 * 60 * 24);
+
+            if (daysDiff < 1) {
+                forecastDiv.style.display = 'block';
+                forecastDiv.innerHTML = '<p style="color:#7f8c8d; font-size:14px; margin:0;">We need logs from at least two different dates to calculate your pace.</p>';
+                return;
+            }
+
+            const heightCm = newest.height || (Math.sqrt(newest.weight / newest.bmi) * 100);
+            const heightM = heightCm / 100;
+            const currentBmi = newest.bmi;
+            
+            let targetWeight = 0;
+            let goal = '';
+
+            if (currentBmi > 24.9) {
+                targetWeight = 24.9 * (heightM * heightM);
+                goal = 'lose';
+            } else if (currentBmi < 18.5) {
+                targetWeight = 18.5 * (heightM * heightM);
+                goal = 'gain';
+            } else {
+                forecastDiv.style.display = 'block';
+                forecastDiv.innerHTML = '🎉 <strong>Great job!</strong> You are currently at a normal weight. Keep maintaining it!';
+                return;
+            }
+
+            const weightDiff = newest.weight - oldest.weight;
+            const ratePerDay = weightDiff / daysDiff;
+
+            if ((goal === 'lose' && ratePerDay >= 0) || (goal === 'gain' && ratePerDay <= 0)) {
+                forecastDiv.style.display = 'block';
+                forecastDiv.innerHTML = `<p style="font-size:14px; margin:0;">Your weight is currently trending away from your target. Once you start to ${goal} weight, we will project a target date!</p>`;
+                return;
+            }
+
+            const weightToTarget = targetWeight - newest.weight;
+            const daysToTarget = weightToTarget / ratePerDay;
+            
+            const targetDate = new Date(newest.id + (daysToTarget * 24 * 60 * 60 * 1000));
+            const dateString = targetDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            
+            const ratePerWeek = Math.abs(ratePerDay * 7).toFixed(2);
+
+            forecastDiv.style.display = 'block';
+            forecastDiv.innerHTML = `
+                <strong>Target Forecast:</strong><br> 
+                At your pace of ${ratePerWeek} kg/week, you'll hit a normal weight (~${targetWeight.toFixed(1)} kg) by <br>
+                <span style="color:#2980b9; font-size:1.3em; font-weight:bold;">${dateString}</span>.
+            `;
+        }
+
+        function deleteEntry(id) {
+            if(confirm("Are you sure you want to delete this log?")) {
+                let history = JSON.parse(localStorage.getItem('bmiHistory')) || [];
+                history = history.filter(item => item.id !== id);
+                localStorage.setItem('bmiHistory', JSON.stringify(history));
+                loadHistory();
+            }
+        }
+    </script>
+</body>
+</html>
